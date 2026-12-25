@@ -1,61 +1,364 @@
 ---
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import MarkdownIt from 'markdown-it';
+import katex from 'markdown-it-katex';
+import 'katex/dist/katex.min.css';
 import BaseHead from '../components/BaseHead.astro';
-import Footer from '../components/Footer.astro';
-import Header from '../components/Header.astro';
 import PasswordGate from '../components/PasswordGate.astro';
-import { SITE_DESCRIPTION, SITE_TITLE } from '../consts';
+import manifest from '../viewer/manifest.json';
+import { SITE_TITLE, SITE_DESCRIPTION } from '../consts';
+
+const noteName = manifest.main.replace(/\.md$/, '');
+const mdRaw = readFileSync(join(process.cwd(), 'src/viewer', manifest.notes[noteName]), 'utf8');
+
+const md = new MarkdownIt({ html: true, linkify: false, typographer: false });
+
+function escapeHtml(s) {
+	return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function wikilinks(md, manifest) {
+	md.inline.ruler.after('link', 'wikilink', (state, silent) => {
+		const src = state.src;
+		const pos = state.pos;
+		if (src[pos] !== '[' || src[pos + 1] !== '[') return false;
+		const re = /^\[\[([^\[\]]+)\]\]/;
+		const m = re.exec(src.slice(pos));
+		if (!m) return false;
+		if (silent) return true;
+		const content = m[1];
+		const [targetRaw, aliasRaw] = content.split('|');
+		const target = targetRaw.trim();
+		const alias = aliasRaw ? aliasRaw.trim() : target;
+		const emit = (html) => {
+			const t = state.push('html_inline', '', 0);
+			t.content = html;
+			state.pos += m[0].length;
+		};
+		const isPdf = /\.pdf(#|$)/i.test(target);
+		if (isPdf) {
+			const base = target.replace(/^.*\//, '').split('#')[0];
+			const pageM = target.match(/#page=(\d+)/);
+			const page = pageM ? pageM[1] : 1;
+			const info = manifest.pdfs[base];
+			if (info && info.available) {
+				emit(`<a class="pdf-link" data-pdf="${escapeHtml(base)}" data-page="${page}">${escapeHtml(alias)}</a>`);
+			} else {
+				emit(`<span class="unresolved" title="${escapeHtml(base)}">${escapeHtml(alias)}</span>`);
+			}
+			return true;
+		}
+		const note = target.replace(/^.*\//, '').replace(/\.md$/, '').split('#')[0];
+		if (manifest.notes[note]) {
+			emit(`<a class="note-link" data-note="${escapeHtml(note)}">${escapeHtml(alias)}</a>`);
+		} else {
+			emit(`<span class="unresolved">${escapeHtml(alias)}</span>`);
+		}
+		return true;
+	});
+}
+
+md.use(katex, { throwOnError: false });
+md.use((m) => wikilinks(m, manifest));
+const mainHtml = md.render(mdRaw);
+
+// 渲染所有笔记，供前端切换
+const notesHtml = {};
+for (const [key, relPath] of Object.entries(manifest.notes)) {
+	const raw = readFileSync(join(process.cwd(), 'src/viewer', relPath), 'utf8');
+	notesHtml[key] = md.render(raw);
+}
+const notesJson = JSON.stringify(notesHtml);
+const pdfsManifest = manifest.pdfs;
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang="zh">
 	<head>
 		<BaseHead title={SITE_TITLE} description={SITE_DESCRIPTION} />
+		<style>
+			:root {
+				--bg: #f7f6f3;
+				--fg: #24292e;
+				--accent: #2d6a4f;
+				--gray: #6a6a6a;
+			}
+			body {
+				margin: 0;
+				background: var(--bg);
+				color: var(--fg);
+				font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'PingFang SC', sans-serif;
+				line-height: 1.7;
+			}
+			header.topbar {
+				position: sticky;
+				top: 0;
+				z-index: 50;
+				background: #fff;
+				border-bottom: 1px solid #e5e4df;
+				padding: 0.7em 1.5em;
+				display: flex;
+				align-items: center;
+				gap: 1em;
+			}
+			header.topbar .site-title {
+				font-weight: 700;
+				font-size: 1.05rem;
+				color: var(--accent);
+				text-decoration: none;
+			}
+			header.topbar .crumb {
+				color: var(--gray);
+				font-size: 0.85rem;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+			.layout {
+				display: flex;
+				height: calc(100vh - 49px);
+			}
+			.content {
+				flex: 1;
+				overflow-y: auto;
+				padding: 2.5rem 1.5rem;
+			}
+			.content-inner {
+				max-width: 760px;
+				margin: 0 auto;
+			}
+			.content-inner h1,
+			.content-inner h2,
+			.content-inner h3,
+			.content-inner h4 {
+				line-height: 1.3;
+				margin-top: 1.6em;
+				margin-bottom: 0.5em;
+			}
+			.content-inner h1 {
+				font-size: 1.6rem;
+				border-bottom: 1px solid #e5e4df;
+				padding-bottom: 0.3em;
+			}
+			.content-inner h2 {
+				font-size: 1.3rem;
+				border-bottom: 1px solid #eee;
+				padding-bottom: 0.2em;
+			}
+			.content-inner code {
+				background: #f0efec;
+				padding: 0.15em 0.4em;
+				border-radius: 4px;
+				font-size: 0.9em;
+			}
+			.content-inner mark {
+				background: #ffe9ad;
+				padding: 0 0.2em;
+				border-radius: 2px;
+			}
+			.content-inner blockquote {
+				margin: 1em 0;
+				padding: 0.5em 1em;
+				border-left: 4px solid var(--accent);
+				background: #f0f4f0;
+				color: #333;
+			}
+			a {
+				color: var(--accent);
+			}
+			.pdf-link,
+			.note-link {
+				color: var(--accent);
+				text-decoration: underline;
+				cursor: pointer;
+				background: #eef3ee;
+				border-radius: 3px;
+				padding: 0 0.2em;
+				word-break: break-all;
+			}
+			.pdf-link:hover,
+			.note-link:hover {
+				background: #dce9dc;
+			}
+			.unresolved {
+				color: #9a9a9a;
+				background: #f0f0f0;
+				border-radius: 3px;
+				padding: 0 0.2em;
+				text-decoration: none;
+				cursor: not-allowed;
+			}
+			hr {
+				border: none;
+				border-top: 1px solid #e5e4df;
+				margin: 1.5em 0;
+			}
+			/* PDF 面板 */
+			.pdf-panel {
+				width: 46%;
+				min-width: 360px;
+				border-left: 1px solid #e5e4df;
+				background: #525659;
+				display: none;
+				flex-direction: column;
+			}
+			.pdf-panel.open {
+				display: flex;
+			}
+			.pdf-toolbar {
+				display: flex;
+				align-items: center;
+				gap: 0.5em;
+				padding: 0.5em 0.8em;
+				background: #333;
+				color: #fff;
+				font-size: 0.85rem;
+			}
+			.pdf-toolbar button {
+				background: #555;
+				color: #fff;
+				border: none;
+				border-radius: 4px;
+				padding: 0.3em 0.7em;
+				cursor: pointer;
+			}
+			.pdf-toolbar button:hover {
+				background: #777;
+			}
+			.pdf-toolbar .pdf-name {
+				flex: 1;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+			.pdf-toolbar .pdf-page-ind {
+				white-space: nowrap;
+			}
+			.pdf-viewer {
+				flex: 1;
+				overflow: auto;
+				padding: 1em;
+				display: flex;
+				justify-content: center;
+			}
+			.pdf-viewer canvas {
+				box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+				background: #fff;
+			}
+			.pdf-loading {
+				color: #ccc;
+				padding: 2em;
+				text-align: center;
+			}
+			@media (max-width: 900px) {
+				.layout {
+					flex-direction: column;
+				}
+				.pdf-panel {
+					width: 100%;
+					min-width: 0;
+					height: 60vh;
+				}
+			}
+		</style>
 	</head>
 	<body>
-		<Header />
-		<main>
-			<h1>🧑‍🚀 Hello, Astronaut!</h1>
-			<p>
-				Welcome to the official <a href="https://astro.build/">Astro</a> blog starter template. This
-				template serves as a lightweight, minimally-styled starting point for anyone looking to
-				build a personal website, blog, or portfolio with Astro.
-			</p>
-			<p>
-				This template comes with a few integrations already configured in your{' '}
-				<code>astro.config.mjs</code> file. You can customize your setup with{' '}
-				<a href="https://astro.build/integrations">Astro Integrations</a> to add tools like
-				Tailwind, React, or Vue to your project.
-			</p>
-			<p>Here are a few ideas on how to get started with the template:</p>
-			<ul>
-				<li>
-					Edit this page in <code>src/pages/index.astro</code>
-				</li>
-				<li>
-					Edit the site header items in <code>src/components/Header.astro</code>
-				</li>
-				<li>
-					Add your name to the footer in <code>src/components/Footer.astro</code>
-				</li>
-				<li>
-					Check out the included blog posts in <code>src/content/blog/</code>
-				</li>
-				<li>
-					Customize the blog post page layout in <code>src/layouts/BlogPost.astro</code>
-				</li>
-			</ul>
-			<p>
-				Have fun! If you get stuck, remember to{' '}
-				<a href="https://docs.astro.build/">read the docs</a> or{' '}
-				<a href="https://astro.build/chat">join us on Discord</a> to ask questions.
-			</p>
-			<p>
-				Looking for a blog template with a bit more personality? Check out{' '}
-				<a href="https://github.com/Charca/astro-blog-template">astro-blog-template</a> by{' '}
-				<a href="https://twitter.com/Charca">Maxi Ferreira</a>.
-			</p>
-		</main>
-		<Footer />
+		<header class="topbar">
+			<a class="site-title" href="#">🌾 {SITE_TITLE}</a>
+			<span class="crumb" id="crumb">{noteName}</span>
+		</header>
+		<div class="layout">
+			<main class="content">
+				<div class="content-inner" id="content"></div>
+			</main>
+			<aside class="pdf-panel" id="pdf-panel">
+				<div class="pdf-toolbar">
+					<button id="pdf-close">✕</button>
+					<button id="pdf-prev">‹</button>
+					<button id="pdf-next">›</button>
+					<span class="pdf-page-ind" id="pdf-page-ind">1/1</span>
+					<span class="pdf-name" id="pdf-name"></span>
+				</div>
+				<div class="pdf-viewer" id="pdf-viewer"><div class="pdf-loading" id="pdf-loading">加载 PDF…</div></div>
+			</aside>
+		</div>
 		<PasswordGate />
+
+		<script define:vars={{ notesHtml, pdfsManifest }}>
+			import * as pdfjsLib from 'pdfjs-dist';
+
+			const BASE = import.meta.env.BASE_URL;
+			pdfjsLib.GlobalWorkerOptions.workerSrc = `${BASE}pdf.worker.min.mjs`;
+
+			const content = document.getElementById('content');
+			const crumb = document.getElementById('crumb');
+			const panel = document.getElementById('pdf-panel');
+			const viewer = document.getElementById('pdf-viewer');
+			const loading = document.getElementById('pdf-loading');
+			const pageInd = document.getElementById('pdf-page-ind');
+			const pdfNameEl = document.getElementById('pdf-name');
+
+			let pdfDoc = null;
+			let curPage = 1;
+
+			function renderNote(key) {
+				content.innerHTML = notesHtml[key] || '<p>笔记不存在</p>';
+				crumb.textContent = key;
+				content.scrollTop = 0;
+			}
+
+			async function openPdf(name, page) {
+				const url = BASE + 'pdf/' + encodeURIComponent(name);
+				panel.classList.add('open');
+				loading.style.display = 'block';
+				viewer.innerHTML = '';
+				viewer.appendChild(loading);
+				pdfNameEl.textContent = name;
+				pdfDoc = await pdfjsLib.getDocument(url).promise;
+				curPage = Math.max(1, Math.min(page, pdfDoc.numPages));
+				loading.style.display = 'none';
+				renderPdfPage(curPage);
+			}
+
+			async function renderPdfPage(n) {
+				const page = await pdfDoc.getPage(n);
+				const viewport = page.getViewport({ scale: 1.4 });
+				const canvas = document.createElement('canvas');
+				const scale = Math.min(1.4, viewer.clientWidth / viewport.width * 1.2, 1.4);
+				const vp = page.getViewport({ scale });
+				canvas.width = vp.width;
+				canvas.height = vp.height;
+				viewer.innerHTML = '';
+				viewer.appendChild(canvas);
+				const ctx = canvas.getContext('2d');
+				await page.render({ canvasContext: ctx, viewport: vp }).promise;
+				pageInd.textContent = `${n}/${pdfDoc.numPages}`;
+			}
+
+			document.addEventListener('click', async (e) => {
+				const pdf = e.target.closest('.pdf-link');
+				if (pdf) {
+					const name = pdf.dataset.pdf;
+					const page = parseInt(pdf.dataset.page || '1', 10);
+					await openPdf(name, page);
+					return;
+				}
+				const note = e.target.closest('.note-link');
+				if (note) {
+					renderNote(note.dataset.note);
+				}
+			});
+
+			document.getElementById('pdf-close').addEventListener('click', () => panel.classList.remove('open'));
+			document.getElementById('pdf-prev').addEventListener('click', () => {
+				if (pdfDoc && curPage > 1) renderPdfPage(--curPage);
+			});
+			document.getElementById('pdf-next').addEventListener('click', () => {
+				if (pdfDoc && curPage < pdfDoc.numPages) renderPdfPage(++curPage);
+			});
+
+			renderNote('${noteName}');
+		</script>
 	</body>
 </html>

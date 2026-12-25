@@ -1,0 +1,35 @@
+{
+  "main": "原典汇总.md",
+  "notes": {
+    "原典汇总": "notes/原典汇总.md"
+  },
+  "pdfs": {
+    "Aufrecht_Die Hymnen des Rigveda 2.pdf": {
+      "available": true
+    },
+    "Max Müller_Rig-veda-sanhita vol-6(1874).pdf": {
+      "available": true
+    },
+    "K.Geldner_Der Rig-Veda. Dritter Teil(1951).pdf": {
+      "available": true
+    },
+    "Griffith_The Hymns of Rigveda.pdf": {
+      "available": true
+    },
+    "Schroeder_Maitrāyaṇī Saṁhitā(1881).pdf": {
+      "available": true
+    },
+    "Satvalekar_Maitrāyaṇī Saṁhitā(1941).pdf": {
+      "available": true
+    },
+    "Mittwede_Textkritische Bemerkungen zur Maitrayani Samhita(1986).pdf": {
+      "available": true
+    },
+    "Griffith_Text of white yajurveda(1899).pdf": {
+      "available": true
+    },
+    "Eggeling_ŚB 5.pdf": {
+      "available": true
+    }
+  }
+}
