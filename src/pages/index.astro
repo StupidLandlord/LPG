@@ -341,7 +341,7 @@ const notesKeys = Object.keys(notesHtml);
 		</header>
 		<div class="layout">
 			<main class="content">
-				<div class="content-inner" id="content">{mainHtml}</div>
+				<div class="content-inner" id="content" set:html={mainHtml}></div>
 			</main>
 			<aside class="pdf-panel" id="pdf-panel">
 				<div class="pdf-toolbar">
