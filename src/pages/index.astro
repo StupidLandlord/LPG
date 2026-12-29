@@ -341,7 +341,7 @@ const notesKeys = Object.keys(notesHtml);
 		</header>
 		<div class="layout">
 			<main class="content">
-				<div class="content-inner" id="content"></div>
+				<div class="content-inner" id="content">{mainHtml}</div>
 			</main>
 			<aside class="pdf-panel" id="pdf-panel">
 				<div class="pdf-toolbar">
@@ -360,10 +360,7 @@ const notesKeys = Object.keys(notesHtml);
 		<PasswordGate />
 
 		<script define:vars={{ notesHtml, pdfsManifest, notesKeys }}>
-			import * as pdfjsLib from 'pdfjs-dist';
-
 			const BASE = import.meta.env.BASE_URL;
-			pdfjsLib.GlobalWorkerOptions.workerSrc = `${BASE}pdf.worker.min.mjs`;
 
 			const content = document.getElementById('content');
 			const tabs = document.getElementById('note-tabs');
@@ -373,6 +370,7 @@ const notesKeys = Object.keys(notesHtml);
 			const pageInd = document.getElementById('pdf-page-ind');
 			const pdfNameEl = document.getElementById('pdf-name');
 
+			let pdfjs = null;
 			let pdfDoc = null;
 			let curPage = 1;
 
@@ -385,14 +383,29 @@ const notesKeys = Object.keys(notesHtml);
 					btn.addEventListener('click', () => renderNote(key));
 					tabs.appendChild(btn);
 				}
+				const active = [...tabs.children].find((b) =>
+					b.textContent === '${noteName}'.replace('夜鹭しくお願いいたします', '主笔记'),
+				);
+				if (active) active.classList.add('active');
 			}
 
 			function renderNote(key) {
 				content.innerHTML = notesHtml[key] || '<p>笔记不存在</p>';
 				content.parentElement.scrollTop = 0;
 				document.querySelectorAll('.note-tab').forEach((b) => b.classList.remove('active'));
-				const active = [...tabs.children].find((b) => b.textContent === key.replace('夜鹭しくお願いいたします', '主笔记'));
+				const active = [...tabs.children].find(
+					(b) => b.textContent === key.replace('夜鹭しくお願いいたします', '主笔记'),
+				);
 				if (active) active.classList.add('active');
+			}
+
+			async function loadPdfjs() {
+				if (!pdfjs) {
+					const mod = await import('pdfjs-dist');
+					pdfjs = mod;
+					pdfjs.GlobalWorkerOptions.workerSrc = `${BASE}pdf.worker.min.mjs`;
+				}
+				return pdfjs;
 			}
 
 			async function openPdf(name, page) {
@@ -402,10 +415,16 @@ const notesKeys = Object.keys(notesHtml);
 				viewer.innerHTML = '';
 				viewer.appendChild(loading);
 				pdfNameEl.textContent = name;
-				pdfDoc = await pdfjsLib.getDocument(url).promise;
-				curPage = Math.max(1, Math.min(page, pdfDoc.numPages));
-				loading.style.display = 'none';
-				renderPdfPage(curPage);
+				try {
+					const lib = await loadPdfjs();
+					pdfDoc = await lib.getDocument(url).promise;
+					curPage = Math.max(1, Math.min(page, pdfDoc.numPages));
+					loading.style.display = 'none';
+					await renderPdfPage(curPage);
+				} catch (err) {
+					loading.style.display = 'none';
+					viewer.innerHTML = `<div class="pdf-loading">PDF 加载失败：${err?.message || '未知错误'}</div>`;
+				}
 			}
 
 			async function renderPdfPage(n) {
@@ -446,7 +465,6 @@ const notesKeys = Object.keys(notesHtml);
 			});
 
 			buildTabs();
-			renderNote('${noteName}');
 		</script>
 	</body>
 </html>
