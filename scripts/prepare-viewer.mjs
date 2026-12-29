@@ -10,13 +10,11 @@ const PDF_SRC_DIR = '/workspace/农业合作社/quote';
 const PDF_OUT_DIR = join(BLOG_DIR, 'public', 'pdf');
 const VIEWER_DIR = join(BLOG_DIR, 'src', 'viewer');
 
-const MAIN_MD = '原典汇总.md';
-const NOTES = ['原典汇总.md'];
+const MAIN_MD = '夜鹭しくお願いいたします.md';
+const NOTES = ['夜鹭しくお願いいたします.md', '原典汇总.md'];
 
-const UNAVAILABLE_PDFS = ['丁福保_佛學大辭典(上).pdf'];
-const EXTRACT_RANGES = {
-	'lueders1926__z2.pdf': { from: 180, to: 205 },
-};
+const UNAVAILABLE_PDFS = ['丁福保_佛學大辭典(上).pdf', 'lueders1926__z2.pdf'];
+const EXTRACT_RANGES = {};
 const mdFiles = [MAIN_MD, ...NOTES.filter((n) => n !== MAIN_MD)];
 const unique = new Set(mdFiles);
 

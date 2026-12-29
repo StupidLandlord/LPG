@@ -1,9 +1,58 @@
 {
-  "main": "原典汇总.md",
+  "main": "夜鹭しくお願いいたします.md",
   "notes": {
+    "夜鹭しくお願いいたします": "notes/夜鹭しくお願いいたします.md",
     "原典汇总": "notes/原典汇总.md"
   },
   "pdfs": {
+    "charles-lanman-the-milk-drinking-hae1b985sas-of-sanskrit-poetry.pdf": {
+      "available": true
+    },
+    "JAOS vol15.pdf": {
+      "available": true
+    },
+    "Götinger Nachricten 1893.pdf": {
+      "available": true
+    },
+    "JAOS vol19p2.pdf": {
+      "available": true
+    },
+    "Schroeder_Maitrāyaṇī Saṁhitā(1881).pdf": {
+      "available": true
+    },
+    "Vishva Bandhu_VedicWC Samhita pt II.pdf": {
+      "available": true
+    },
+    "Vishva Bandhu_VedicWC Brahmana pt I.pdf": {
+      "available": true
+    },
+    "サンスクリット文學に於ける HAMSA について.pdf": {
+      "available": true
+    },
+    "ハンサ と パ ラ マ ハンサ.pdf": {
+      "available": true
+    },
+    "The-Goose-In-Indian-Literature-And-Art_text.pdf": {
+      "available": true
+    },
+    "lueders1926__z2.pdf": {
+      "available": false
+    },
+    "丁福保_佛學大辭典(上).pdf": {
+      "available": false
+    },
+    "Thieme_Kleine Schriften II.pdf": {
+      "available": true
+    },
+    "Vishva Bandhu_VedicWC Samhita pt I.pdf": {
+      "available": true
+    },
+    "Bloomfield-ContributionsInterpretationVeda-1896.pdf": {
+      "available": true
+    },
+    "Jamison, Brereton_The Rigveda(2014).pdf": {
+      "available": true
+    },
     "Aufrecht_Die Hymnen des Rigveda 2.pdf": {
       "available": true
     },
@@ -14,9 +63,6 @@
       "available": true
     },
     "Griffith_The Hymns of Rigveda.pdf": {
-      "available": true
-    },
-    "Schroeder_Maitrāyaṇī Saṁhitā(1881).pdf": {
       "available": true
     },
     "Satvalekar_Maitrāyaṇī Saṁhitā(1941).pdf": {

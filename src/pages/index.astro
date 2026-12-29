@@ -6,6 +6,8 @@ import katex from 'markdown-it-katex';
 import 'katex/dist/katex.min.css';
 import BaseHead from '../components/BaseHead.astro';
 import PasswordGate from '../components/PasswordGate.astro';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
 import manifest from '../viewer/manifest.json';
 import { SITE_TITLE, SITE_DESCRIPTION } from '../consts';
 
@@ -19,22 +21,34 @@ function escapeHtml(s) {
 }
 
 function wikilinks(md, manifest) {
-	md.inline.ruler.after('link', 'wikilink', (state, silent) => {
+	md.inline.ruler.before('link', 'wikilink', (state, silent) => {
 		const src = state.src;
 		const pos = state.pos;
 		if (src[pos] !== '[' || src[pos + 1] !== '[') return false;
-		const re = /^\[\[([^\[\]]+)\]\]/;
-		const m = re.exec(src.slice(pos));
-		if (!m) return false;
+		// 平衡括号扫描：找到匹配的 ]]
+		let depth = 1;
+		let i = pos + 2;
+		for (; i < src.length - 1; i++) {
+			if (src[i] === '[' && src[i + 1] === '[') {
+				depth++;
+				i++;
+			} else if (src[i] === ']' && src[i + 1] === ']') {
+				depth--;
+				i++;
+				if (depth === 0) break;
+			}
+		}
+		if (depth !== 0) return false;
+		const content = src.slice(pos + 2, i - 1);
+		const consumed = i + 1 - pos;
 		if (silent) return true;
-		const content = m[1];
 		const [targetRaw, aliasRaw] = content.split('|');
 		const target = targetRaw.trim();
 		const alias = aliasRaw ? aliasRaw.trim() : target;
 		const emit = (html) => {
 			const t = state.push('html_inline', '', 0);
 			t.content = html;
-			state.pos += m[0].length;
+			state.pos = pos + consumed;
 		};
 		const isPdf = /\.pdf(#|$)/i.test(target);
 		if (isPdf) {
@@ -45,7 +59,7 @@ function wikilinks(md, manifest) {
 			if (info && info.available) {
 				emit(`<a class="pdf-link" data-pdf="${escapeHtml(base)}" data-page="${page}">${escapeHtml(alias)}</a>`);
 			} else {
-				emit(`<span class="unresolved" title="${escapeHtml(base)}">${escapeHtml(alias)}</span>`);
+				emit(`<span class="unresolved" title="该文献未上线：${escapeHtml(base)}">${escapeHtml(alias)}</span>`);
 			}
 			return true;
 		}
@@ -53,7 +67,7 @@ function wikilinks(md, manifest) {
 		if (manifest.notes[note]) {
 			emit(`<a class="note-link" data-note="${escapeHtml(note)}">${escapeHtml(alias)}</a>`);
 		} else {
-			emit(`<span class="unresolved">${escapeHtml(alias)}</span>`);
+			emit(`<span class="unresolved" title="笔记不存在：${escapeHtml(note)}">${escapeHtml(alias)}</span>`);
 		}
 		return true;
 	});
@@ -69,8 +83,8 @@ for (const [key, relPath] of Object.entries(manifest.notes)) {
 	const raw = readFileSync(join(process.cwd(), 'src/viewer', relPath), 'utf8');
 	notesHtml[key] = md.render(raw);
 }
-const notesJson = JSON.stringify(notesHtml);
 const pdfsManifest = manifest.pdfs;
+const notesKeys = Object.keys(notesHtml);
 ---
 
 <!doctype html>
@@ -79,90 +93,136 @@ const pdfsManifest = manifest.pdfs;
 		<BaseHead title={SITE_TITLE} description={SITE_DESCRIPTION} />
 		<style>
 			:root {
-				--bg: #f7f6f3;
-				--fg: #24292e;
-				--accent: #2d6a4f;
-				--gray: #6a6a6a;
+				--accent: #2337ff;
+				--accent-soft: #eef1ff;
+				--accent-dark: #000d8a;
+				--black: 15, 18, 25;
+				--gray: 96, 115, 159;
+				--gray-light: 229, 233, 240;
+				--gray-dark: 34, 41, 57;
+			}
+			html,
+			body {
+				height: 100%;
 			}
 			body {
 				margin: 0;
-				background: var(--bg);
-				color: var(--fg);
-				font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'PingFang SC', sans-serif;
-				line-height: 1.7;
+				font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+				background: #fafbfc;
+				color: rgb(var(--gray-dark));
+				font-size: 18px;
+				line-height: 1.75;
 			}
-			header.topbar {
+			header.site-header {
 				position: sticky;
 				top: 0;
-				z-index: 50;
+				z-index: 60;
 				background: #fff;
-				border-bottom: 1px solid #e5e4df;
-				padding: 0.7em 1.5em;
+				box-shadow: 0 2px 8px rgba(var(--black), 8%);
+				padding: 0.9em 1.5em;
 				display: flex;
 				align-items: center;
-				gap: 1em;
+				gap: 1.2em;
+				flex-wrap: wrap;
 			}
-			header.topbar .site-title {
-				font-weight: 700;
-				font-size: 1.05rem;
+			header.site-header .brand {
+				font-weight: 800;
+				font-size: 1.1rem;
 				color: var(--accent);
 				text-decoration: none;
+				letter-spacing: 0.02em;
 			}
-			header.topbar .crumb {
-				color: var(--gray);
+			header.site-header nav.note-tabs {
+				display: flex;
+				gap: 0.4em;
+				flex-wrap: wrap;
+			}
+			header.site-header .note-tab {
+				padding: 0.35em 0.9em;
+				border-radius: 999px;
+				border: 1px solid rgb(var(--gray-light));
+				background: #fff;
+				color: rgb(var(--gray-dark));
 				font-size: 0.85rem;
-				overflow: hidden;
-				text-overflow: ellipsis;
-				white-space: nowrap;
+				cursor: pointer;
+				transition: all 0.15s ease;
+			}
+			header.site-header .note-tab:hover {
+				border-color: var(--accent);
+				color: var(--accent);
+			}
+			header.site-header .note-tab.active {
+				background: var(--accent);
+				border-color: var(--accent);
+				color: #fff;
 			}
 			.layout {
 				display: flex;
-				height: calc(100vh - 49px);
+				align-items: stretch;
+				height: calc(100vh - 54px);
 			}
 			.content {
 				flex: 1;
 				overflow-y: auto;
 				padding: 2.5rem 1.5rem;
+				background: #fff;
 			}
 			.content-inner {
 				max-width: 760px;
 				margin: 0 auto;
 			}
-			.content-inner h1,
-			.content-inner h2,
-			.content-inner h3,
-			.content-inner h4 {
-				line-height: 1.3;
-				margin-top: 1.6em;
-				margin-bottom: 0.5em;
-			}
 			.content-inner h1 {
-				font-size: 1.6rem;
-				border-bottom: 1px solid #e5e4df;
-				padding-bottom: 0.3em;
+				font-size: 1.9rem;
+				color: rgb(var(--black));
+				border-bottom: 3px solid var(--accent);
+				padding-bottom: 0.4em;
+				margin-top: 0.2em;
 			}
 			.content-inner h2 {
-				font-size: 1.3rem;
-				border-bottom: 1px solid #eee;
-				padding-bottom: 0.2em;
+				font-size: 1.45rem;
+				color: rgb(var(--black));
+				border-bottom: 1px solid rgb(var(--gray-light));
+				padding-bottom: 0.3em;
+				margin-top: 1.8em;
+			}
+			.content-inner h3 {
+				font-size: 1.2rem;
+				color: rgb(var(--black));
+			}
+			.content-inner h4 {
+				font-size: 1.05rem;
+				color: rgb(var(--black));
 			}
 			.content-inner code {
-				background: #f0efec;
+				background: rgb(var(--gray-light));
 				padding: 0.15em 0.4em;
 				border-radius: 4px;
-				font-size: 0.9em;
+				font-size: 0.88em;
 			}
 			.content-inner mark {
 				background: #ffe9ad;
-				padding: 0 0.2em;
-				border-radius: 2px;
+				padding: 0 0.25em;
+				border-radius: 3px;
 			}
 			.content-inner blockquote {
-				margin: 1em 0;
-				padding: 0.5em 1em;
+				margin: 1.2em 0;
+				padding: 0.7em 1.2em;
 				border-left: 4px solid var(--accent);
-				background: #f0f4f0;
-				color: #333;
+				background: var(--accent-soft);
+				color: rgb(var(--gray-dark));
+				font-size: 1em;
+			}
+			.content-inner hr {
+				border: none;
+				border-top: 1px solid rgb(var(--gray-light));
+				margin: 1.8em 0;
+			}
+			.content-inner ul,
+			.content-inner ol {
+				padding-left: 1.6em;
+			}
+			.content-inner li {
+				margin: 0.3em 0;
 			}
 			a {
 				color: var(--accent);
@@ -172,33 +232,30 @@ const pdfsManifest = manifest.pdfs;
 				color: var(--accent);
 				text-decoration: underline;
 				cursor: pointer;
-				background: #eef3ee;
-				border-radius: 3px;
-				padding: 0 0.2em;
+				background: var(--accent-soft);
+				border-radius: 4px;
+				padding: 0 0.25em;
 				word-break: break-all;
+				transition: background 0.15s ease;
 			}
 			.pdf-link:hover,
 			.note-link:hover {
-				background: #dce9dc;
+				background: #dfe4ff;
 			}
 			.unresolved {
-				color: #9a9a9a;
-				background: #f0f0f0;
-				border-radius: 3px;
-				padding: 0 0.2em;
+				color: #9aa0b4;
+				background: #f0f1f5;
+				border-radius: 4px;
+				padding: 0 0.25em;
 				text-decoration: none;
 				cursor: not-allowed;
-			}
-			hr {
-				border: none;
-				border-top: 1px solid #e5e4df;
-				margin: 1.5em 0;
+				border-bottom: 1px dashed #c3c8d6;
 			}
 			/* PDF 面板 */
 			.pdf-panel {
-				width: 46%;
-				min-width: 360px;
-				border-left: 1px solid #e5e4df;
+				width: 44%;
+				min-width: 340px;
+				border-left: 1px solid rgb(var(--gray-light));
 				background: #525659;
 				display: none;
 				flex-direction: column;
@@ -211,20 +268,21 @@ const pdfsManifest = manifest.pdfs;
 				align-items: center;
 				gap: 0.5em;
 				padding: 0.5em 0.8em;
-				background: #333;
+				background: #3a3d42;
 				color: #fff;
 				font-size: 0.85rem;
 			}
 			.pdf-toolbar button {
-				background: #555;
+				background: #5a5e66;
 				color: #fff;
 				border: none;
 				border-radius: 4px;
-				padding: 0.3em 0.7em;
+				padding: 0.3em 0.8em;
 				cursor: pointer;
+				font-size: 0.9rem;
 			}
 			.pdf-toolbar button:hover {
-				background: #777;
+				background: #7a7e88;
 			}
 			.pdf-toolbar .pdf-name {
 				flex: 1;
@@ -234,6 +292,7 @@ const pdfsManifest = manifest.pdfs;
 			}
 			.pdf-toolbar .pdf-page-ind {
 				white-space: nowrap;
+				color: #cfd3da;
 			}
 			.pdf-viewer {
 				flex: 1;
@@ -241,32 +300,44 @@ const pdfsManifest = manifest.pdfs;
 				padding: 1em;
 				display: flex;
 				justify-content: center;
+				background: #525659;
 			}
 			.pdf-viewer canvas {
-				box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+				box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
 				background: #fff;
 			}
 			.pdf-loading {
-				color: #ccc;
+				color: #cfd3da;
 				padding: 2em;
 				text-align: center;
+			}
+			footer.site-footer {
+				display: none;
 			}
 			@media (max-width: 900px) {
 				.layout {
 					flex-direction: column;
+					height: auto;
+				}
+				.content {
+					overflow: visible;
+					padding: 1.2rem;
 				}
 				.pdf-panel {
 					width: 100%;
 					min-width: 0;
 					height: 60vh;
 				}
+				header.site-header {
+					padding: 0.7em 1em;
+				}
 			}
 		</style>
 	</head>
 	<body>
-		<header class="topbar">
-			<a class="site-title" href="#">🌾 {SITE_TITLE}</a>
-			<span class="crumb" id="crumb">{noteName}</span>
+		<header class="site-header">
+			<a class="brand" href="#">🌾 {SITE_TITLE}</a>
+			<nav class="note-tabs" id="note-tabs"></nav>
 		</header>
 		<div class="layout">
 			<main class="content">
@@ -274,25 +345,28 @@ const pdfsManifest = manifest.pdfs;
 			</main>
 			<aside class="pdf-panel" id="pdf-panel">
 				<div class="pdf-toolbar">
-					<button id="pdf-close">✕</button>
-					<button id="pdf-prev">‹</button>
-					<button id="pdf-next">›</button>
+					<button id="pdf-close" title="关闭">✕</button>
+					<button id="pdf-prev" title="上一页">‹</button>
+					<button id="pdf-next" title="下一页">›</button>
 					<span class="pdf-page-ind" id="pdf-page-ind">1/1</span>
 					<span class="pdf-name" id="pdf-name"></span>
 				</div>
 				<div class="pdf-viewer" id="pdf-viewer"><div class="pdf-loading" id="pdf-loading">加载 PDF…</div></div>
 			</aside>
 		</div>
+		<footer class="site-footer">
+			<Footer />
+		</footer>
 		<PasswordGate />
 
-		<script define:vars={{ notesHtml, pdfsManifest }}>
+		<script define:vars={{ notesHtml, pdfsManifest, notesKeys }}>
 			import * as pdfjsLib from 'pdfjs-dist';
 
 			const BASE = import.meta.env.BASE_URL;
 			pdfjsLib.GlobalWorkerOptions.workerSrc = `${BASE}pdf.worker.min.mjs`;
 
 			const content = document.getElementById('content');
-			const crumb = document.getElementById('crumb');
+			const tabs = document.getElementById('note-tabs');
 			const panel = document.getElementById('pdf-panel');
 			const viewer = document.getElementById('pdf-viewer');
 			const loading = document.getElementById('pdf-loading');
@@ -302,10 +376,23 @@ const pdfsManifest = manifest.pdfs;
 			let pdfDoc = null;
 			let curPage = 1;
 
+			function buildTabs() {
+				tabs.innerHTML = '';
+				for (const key of notesKeys) {
+					const btn = document.createElement('button');
+					btn.className = 'note-tab';
+					btn.textContent = key.replace('夜鹭しくお願いいたします', '主笔记');
+					btn.addEventListener('click', () => renderNote(key));
+					tabs.appendChild(btn);
+				}
+			}
+
 			function renderNote(key) {
 				content.innerHTML = notesHtml[key] || '<p>笔记不存在</p>';
-				crumb.textContent = key;
-				content.scrollTop = 0;
+				content.parentElement.scrollTop = 0;
+				document.querySelectorAll('.note-tab').forEach((b) => b.classList.remove('active'));
+				const active = [...tabs.children].find((b) => b.textContent === key.replace('夜鹭しくお願いいたします', '主笔记'));
+				if (active) active.classList.add('active');
 			}
 
 			async function openPdf(name, page) {
@@ -323,10 +410,10 @@ const pdfsManifest = manifest.pdfs;
 
 			async function renderPdfPage(n) {
 				const page = await pdfDoc.getPage(n);
-				const viewport = page.getViewport({ scale: 1.4 });
+				const baseVp = page.getViewport({ scale: 1.5 });
+				const scale = Math.min(1.5, (viewer.clientWidth - 40) / baseVp.width);
+				const vp = page.getViewport({ scale: Math.max(0.5, scale) });
 				const canvas = document.createElement('canvas');
-				const scale = Math.min(1.4, viewer.clientWidth / viewport.width * 1.2, 1.4);
-				const vp = page.getViewport({ scale });
 				canvas.width = vp.width;
 				canvas.height = vp.height;
 				viewer.innerHTML = '';
@@ -358,6 +445,7 @@ const pdfsManifest = manifest.pdfs;
 				if (pdfDoc && curPage < pdfDoc.numPages) renderPdfPage(++curPage);
 			});
 
+			buildTabs();
 			renderNote('${noteName}');
 		</script>
 	</body>
