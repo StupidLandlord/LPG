@@ -75,6 +75,21 @@ function wikilinks(md, manifest) {
 
 md.use(katex, { throwOnError: false });
 md.use((m) => wikilinks(m, manifest));
+md.use((m) => {
+	m.inline.ruler.after('emphasis', 'highlight', (state, silent) => {
+		const src = state.src;
+		const pos = state.pos;
+		if (src[pos] !== '=' || src[pos + 1] !== '=') return false;
+		const re = /^==([^=\n]+)==/;
+		const m = re.exec(src.slice(pos));
+		if (!m) return false;
+		if (silent) return true;
+		const t = state.push('html_inline', '', 0);
+		t.content = `<mark>${m[1]}</mark>`;
+		state.pos += m[0].length;
+		return true;
+	});
+});
 const mainHtml = md.render(mdRaw);
 
 // 渲染所有笔记，供前端切换
@@ -93,243 +108,280 @@ const notesKeys = Object.keys(notesHtml);
 		<BaseHead title={SITE_TITLE} description={SITE_DESCRIPTION} />
 		<style>
 			:root {
-				--accent: #2337ff;
-				--accent-soft: #eef1ff;
-				--accent-dark: #000d8a;
-				--black: 15, 18, 25;
-				--gray: 96, 115, 159;
-				--gray-light: 229, 233, 240;
-				--gray-dark: 34, 41, 57;
+				--bg-app: #f6f7f9;
+				--bg-surface: #ffffff;
+				--bg-subtle: #f1f3f5;
+				--text-main: #1f2329;
+				--text-muted: #646a73;
+				--border: #e5e6eb;
+				--accent: #5b46e8;
+				--accent-bg: #f3f0ff;
+				--pdf-badge: #0f62fe;
+				--pdf-badge-bg: #edf5ff;
 			}
-			html,
-			body {
-				height: 100%;
+			* {
+				box-sizing: border-box;
 			}
 			body {
 				margin: 0;
-				font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif;
-				background: #fafbfc;
-				color: rgb(var(--gray-dark));
-				font-size: 18px;
+				height: 100vh;
+				display: flex;
+				flex-direction: column;
+				overflow: hidden;
+				font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Noto Sans SC', 'Segoe UI', sans-serif;
+				font-size: 15px;
 				line-height: 1.75;
+				color: var(--text-main);
+				background: var(--bg-app);
 			}
-			header.site-header {
-				position: sticky;
-				top: 0;
-				z-index: 60;
-				background: #fff;
-				box-shadow: 0 2px 8px rgba(var(--black), 8%);
-				padding: 0.9em 1.5em;
+			.site-header {
+				height: 44px;
+				padding: 0 16px;
+				background: var(--bg-app);
+				border-bottom: 1px solid var(--border);
 				display: flex;
 				align-items: center;
-				gap: 1.2em;
-				flex-wrap: wrap;
+				gap: 12px;
+				flex-shrink: 0;
 			}
-			header.site-header .brand {
-				font-weight: 800;
-				font-size: 1.1rem;
-				color: var(--accent);
+			.brand {
+				font-weight: 600;
+				font-size: 14px;
+				color: var(--text-main);
 				text-decoration: none;
-				letter-spacing: 0.02em;
+				padding-right: 12px;
+				border-right: 1px solid var(--border);
+				white-space: nowrap;
 			}
-			header.site-header nav.note-tabs {
+			.note-tabs {
 				display: flex;
-				gap: 0.4em;
-				flex-wrap: wrap;
+				align-items: flex-end;
+				gap: 4px;
+				height: 100%;
+				overflow-x: auto;
 			}
-			header.site-header .note-tab {
-				padding: 0.35em 0.9em;
-				border-radius: 999px;
-				border: 1px solid rgb(var(--gray-light));
-				background: #fff;
-				color: rgb(var(--gray-dark));
-				font-size: 0.85rem;
+			.note-tabs button {
+				height: 34px;
+				padding: 0 14px;
+				border: 1px solid transparent;
+				border-bottom: none;
+				border-radius: 8px 8px 0 0;
+				background: transparent;
+				color: var(--text-muted);
+				font-size: 13px;
 				cursor: pointer;
-				transition: all 0.15s ease;
+				white-space: nowrap;
 			}
-			header.site-header .note-tab:hover {
-				border-color: var(--accent);
-				color: var(--accent);
+			.note-tabs button:hover {
+				background: rgba(0, 0, 0, 0.04);
+				color: var(--text-main);
 			}
-			header.site-header .note-tab.active {
-				background: var(--accent);
-				border-color: var(--accent);
-				color: #fff;
+			.note-tabs button.active {
+				background: var(--bg-surface);
+				color: var(--text-main);
+				font-weight: 600;
+				border-color: var(--border);
 			}
 			.layout {
-				display: flex;
-				align-items: stretch;
-				height: calc(100vh - 54px);
-			}
-			.content {
 				flex: 1;
+				display: grid;
+				grid-template-columns: 1fr;
+				min-height: 0;
+			}
+			.layout.has-pdf {
+				grid-template-columns: minmax(420px, 1fr) minmax(440px, 1.15fr);
+			}
+			main.content {
+				width: 100%;
+				max-width: none;
+				margin: 0;
+				padding: 32px 40px 96px;
 				overflow-y: auto;
-				padding: 2.5rem 1.5rem;
-				background: #fff;
+				background: var(--bg-surface);
+			}
+			.layout.has-pdf main.content {
+				border-right: 1px solid var(--border);
 			}
 			.content-inner {
-				max-width: 760px;
+				max-width: 70ch;
 				margin: 0 auto;
 			}
 			.content-inner h1 {
-				font-size: 1.9rem;
-				color: rgb(var(--black));
-				border-bottom: 3px solid var(--accent);
-				padding-bottom: 0.4em;
-				margin-top: 0.2em;
+				font-size: 1.45rem;
+				font-weight: 700;
+				margin: 1.8em 0 0.75em;
+				padding-bottom: 0.35em;
+				border-bottom: 1px solid var(--border);
+				color: #111827;
+			}
+			.content-inner h1:first-child {
+				margin-top: 0;
 			}
 			.content-inner h2 {
-				font-size: 1.45rem;
-				color: rgb(var(--black));
-				border-bottom: 1px solid rgb(var(--gray-light));
-				padding-bottom: 0.3em;
-				margin-top: 1.8em;
+				font-size: 1.15rem;
+				font-weight: 600;
+				margin: 1.4em 0 0.5em;
+				color: #1f2937;
 			}
-			.content-inner h3 {
-				font-size: 1.2rem;
-				color: rgb(var(--black));
-			}
+			.content-inner h3,
 			.content-inner h4 {
-				font-size: 1.05rem;
-				color: rgb(var(--black));
+				color: #1f2937;
+			}
+			.content-inner ul,
+			.content-inner ol {
+				padding-left: 1.4em;
+				margin: 0.35em 0;
+			}
+			.content-inner li {
+				margin: 0.3em 0;
 			}
 			.content-inner code {
-				background: rgb(var(--gray-light));
+				background: var(--bg-subtle);
 				padding: 0.15em 0.4em;
 				border-radius: 4px;
 				font-size: 0.88em;
 			}
 			.content-inner mark {
-				background: #ffe9ad;
-				padding: 0 0.25em;
+				background: #fef08a;
+				padding: 0 3px;
 				border-radius: 3px;
 			}
 			.content-inner blockquote {
-				margin: 1.2em 0;
-				padding: 0.7em 1.2em;
+				margin: 1em 0;
+				padding: 0.5em 1em;
 				border-left: 4px solid var(--accent);
-				background: var(--accent-soft);
-				color: rgb(var(--gray-dark));
-				font-size: 1em;
+				background: var(--accent-bg);
+				color: var(--text-main);
 			}
 			.content-inner hr {
 				border: none;
-				border-top: 1px solid rgb(var(--gray-light));
-				margin: 1.8em 0;
-			}
-			.content-inner ul,
-			.content-inner ol {
-				padding-left: 1.6em;
-			}
-			.content-inner li {
-				margin: 0.3em 0;
+				border-top: 1px solid var(--border);
+				margin: 1.6em 0;
 			}
 			a {
 				color: var(--accent);
 			}
-			.pdf-link,
-			.note-link {
+			a.note-link {
 				color: var(--accent);
-				text-decoration: underline;
-				cursor: pointer;
-				background: var(--accent-soft);
+				background: var(--accent-bg);
+				padding: 1px 6px;
 				border-radius: 4px;
-				padding: 0 0.25em;
-				word-break: break-all;
-				transition: background 0.15s ease;
+				text-decoration: none;
+				font-weight: 500;
+				cursor: pointer;
 			}
-			.pdf-link:hover,
-			.note-link:hover {
-				background: #dfe4ff;
+			a.note-link:hover {
+				text-decoration: underline;
+			}
+			a.pdf-link {
+				display: inline-flex;
+				align-items: center;
+				gap: 3px;
+				padding: 0 7px;
+				border-radius: 4px;
+				background: var(--pdf-badge-bg);
+				color: var(--pdf-badge);
+				border: 1px solid #d0e2ff;
+				font-size: 0.88em;
+				text-decoration: none;
+				cursor: pointer;
+			}
+			a.pdf-link::before {
+				content: '📄';
+				font-size: 0.82em;
+			}
+			a.pdf-link:hover {
+				background: #d0e2ff;
 			}
 			.unresolved {
-				color: #9aa0b4;
-				background: #f0f1f5;
+				color: var(--text-muted);
+				background: var(--bg-subtle);
+				padding: 1px 6px;
 				border-radius: 4px;
-				padding: 0 0.25em;
-				text-decoration: none;
-				cursor: not-allowed;
-				border-bottom: 1px dashed #c3c8d6;
+				font-size: 0.88em;
+				border: 1px dashed #cbd5e1;
 			}
-			/* PDF 面板 */
 			.pdf-panel {
-				width: 44%;
-				min-width: 340px;
-				border-left: 1px solid rgb(var(--gray-light));
-				background: #525659;
 				display: none;
 				flex-direction: column;
+				background: #323639;
+				min-height: 0;
 			}
-			.pdf-panel.open {
+			.layout.has-pdf .pdf-panel {
 				display: flex;
 			}
 			.pdf-toolbar {
+				height: 40px;
+				padding: 0 12px;
+				background: #202124;
+				color: #e8eaed;
 				display: flex;
 				align-items: center;
-				gap: 0.5em;
-				padding: 0.5em 0.8em;
-				background: #3a3d42;
-				color: #fff;
-				font-size: 0.85rem;
+				gap: 8px;
+				font-size: 13px;
+				flex-shrink: 0;
 			}
 			.pdf-toolbar button {
-				background: #5a5e66;
+				background: #3c4043;
 				color: #fff;
 				border: none;
 				border-radius: 4px;
-				padding: 0.3em 0.8em;
+				width: 28px;
+				height: 28px;
 				cursor: pointer;
-				font-size: 0.9rem;
+				font-size: 14px;
 			}
 			.pdf-toolbar button:hover {
-				background: #7a7e88;
+				background: #5f6368;
 			}
-			.pdf-toolbar .pdf-name {
-				flex: 1;
+			.pdf-page-ind {
+				font-variant-numeric: tabular-nums;
+				padding: 0 6px;
+				color: #bdc1c6;
+				white-space: nowrap;
+			}
+			.pdf-name {
+				margin-left: 6px;
 				overflow: hidden;
 				text-overflow: ellipsis;
 				white-space: nowrap;
-			}
-			.pdf-toolbar .pdf-page-ind {
-				white-space: nowrap;
-				color: #cfd3da;
+				color: #e8eaed;
 			}
 			.pdf-viewer {
 				flex: 1;
+				min-height: 0;
 				overflow: auto;
-				padding: 1em;
 				display: flex;
 				justify-content: center;
-				background: #525659;
 			}
-			.pdf-viewer canvas {
-				box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
-				background: #fff;
+			.pdf-viewer iframe {
+				width: 100%;
+				height: 100%;
+				border: none;
+				flex: 1;
 			}
 			.pdf-loading {
 				color: #cfd3da;
 				padding: 2em;
 				text-align: center;
 			}
-			footer.site-footer {
-				display: none;
-			}
 			@media (max-width: 900px) {
-				.layout {
-					flex-direction: column;
+				body {
 					height: auto;
+					overflow: auto;
 				}
-				.content {
-					overflow: visible;
-					padding: 1.2rem;
+				.layout {
+					grid-template-columns: 1fr;
+					min-height: 60vh;
+				}
+				.layout.has-pdf {
+					grid-template-columns: 1fr;
+				}
+				main.content {
+					padding: 20px 18px 60px;
 				}
 				.pdf-panel {
-					width: 100%;
-					min-width: 0;
-					height: 60vh;
-				}
-				header.site-header {
-					padding: 0.7em 1em;
+					height: 70vh;
 				}
 			}
 		</style>
@@ -339,7 +391,7 @@ const notesKeys = Object.keys(notesHtml);
 			<a class="brand" href="#">🌾 {SITE_TITLE}</a>
 			<nav class="note-tabs" id="note-tabs"></nav>
 		</header>
-		<div class="layout">
+		<div class="layout" id="layout">
 			<main class="content">
 				<div class="content-inner" id="content" set:html={mainHtml}></div>
 			</main>
@@ -351,7 +403,7 @@ const notesKeys = Object.keys(notesHtml);
 					<span class="pdf-page-ind" id="pdf-page-ind">1/1</span>
 					<span class="pdf-name" id="pdf-name"></span>
 				</div>
-				<div class="pdf-viewer" id="pdf-viewer"><div class="pdf-loading" id="pdf-loading">加载 PDF…</div></div>
+				<div class="pdf-viewer" id="pdf-viewer"></div>
 			</aside>
 		</div>
 		<footer class="site-footer">
@@ -359,20 +411,25 @@ const notesKeys = Object.keys(notesHtml);
 		</footer>
 		<PasswordGate />
 
-		<script define:vars={{ notesHtml, pdfsManifest, notesKeys }}>
+		<script define:vars={{ notesHtml, notesKeys, noteName }}>
 			const BASE = import.meta.env.BASE_URL;
 
+			const layout = document.getElementById('layout');
 			const content = document.getElementById('content');
 			const tabs = document.getElementById('note-tabs');
 			const panel = document.getElementById('pdf-panel');
 			const viewer = document.getElementById('pdf-viewer');
-			const loading = document.getElementById('pdf-loading');
 			const pageInd = document.getElementById('pdf-page-ind');
 			const pdfNameEl = document.getElementById('pdf-name');
 
-			let pdfjs = null;
-			let pdfDoc = null;
-			let curPage = 1;
+			let currentPdf = '';
+			let currentPage = 1;
+
+			// Obsidian 原生 ==高亮== 语法（服务端已渲染，这里兜底）
+			function renderHighlights() {
+				if (!content) return;
+				content.innerHTML = content.innerHTML.replace(/==([^=\n]+)==/g, '<mark>$1</mark>');
+			}
 
 			function buildTabs() {
 				tabs.innerHTML = '';
@@ -383,15 +440,16 @@ const notesKeys = Object.keys(notesHtml);
 					btn.addEventListener('click', () => renderNote(key));
 					tabs.appendChild(btn);
 				}
-				const active = [...tabs.children].find((b) =>
-					b.textContent === '${noteName}'.replace('夜鹭しくお願いいたします', '主笔记'),
+				const active = [...tabs.children].find(
+					(b) => b.textContent === noteName.replace('夜鹭しくお願いいたします', '主笔记'),
 				);
 				if (active) active.classList.add('active');
 			}
 
 			function renderNote(key) {
 				content.innerHTML = notesHtml[key] || '<p>笔记不存在</p>';
-				content.parentElement.scrollTop = 0;
+				renderHighlights();
+				content.scrollTop = 0;
 				document.querySelectorAll('.note-tab').forEach((b) => b.classList.remove('active'));
 				const active = [...tabs.children].find(
 					(b) => b.textContent === key.replace('夜鹭しくお願いいたします', '主笔记'),
@@ -399,72 +457,40 @@ const notesKeys = Object.keys(notesHtml);
 				if (active) active.classList.add('active');
 			}
 
-			async function loadPdfjs() {
-				if (!pdfjs) {
-					const mod = await import('pdfjs-dist');
-					pdfjs = mod;
-					pdfjs.GlobalWorkerOptions.workerSrc = `${BASE}pdf.worker.min.mjs`;
-				}
-				return pdfjs;
+			function openPdf(filename, page = 1) {
+				currentPdf = filename;
+				currentPage = Math.max(1, Number(page) || 1);
+				const src = `${BASE}pdf/${encodeURIComponent(filename)}#page=${currentPage}`;
+				layout.classList.add('has-pdf');
+				if (pdfNameEl) pdfNameEl.textContent = filename;
+				if (pageInd) pageInd.textContent = `P.${currentPage}`;
+				viewer.innerHTML = `<iframe src="${src}" title="${filename.replace(/"/g, '')}"></iframe>`;
 			}
 
-			async function openPdf(name, page) {
-				const url = BASE + 'pdf/' + encodeURIComponent(name);
-				panel.classList.add('open');
-				loading.style.display = 'block';
-				viewer.innerHTML = '';
-				viewer.appendChild(loading);
-				pdfNameEl.textContent = name;
-				try {
-					const lib = await loadPdfjs();
-					pdfDoc = await lib.getDocument(url).promise;
-					curPage = Math.max(1, Math.min(page, pdfDoc.numPages));
-					loading.style.display = 'none';
-					await renderPdfPage(curPage);
-				} catch (err) {
-					loading.style.display = 'none';
-					viewer.innerHTML = `<div class="pdf-loading">PDF 加载失败：${err?.message || '未知错误'}</div>`;
-				}
-			}
-
-			async function renderPdfPage(n) {
-				const page = await pdfDoc.getPage(n);
-				const baseVp = page.getViewport({ scale: 1.5 });
-				const scale = Math.min(1.5, (viewer.clientWidth - 40) / baseVp.width);
-				const vp = page.getViewport({ scale: Math.max(0.5, scale) });
-				const canvas = document.createElement('canvas');
-				canvas.width = vp.width;
-				canvas.height = vp.height;
-				viewer.innerHTML = '';
-				viewer.appendChild(canvas);
-				const ctx = canvas.getContext('2d');
-				await page.render({ canvasContext: ctx, viewport: vp }).promise;
-				pageInd.textContent = `${n}/${pdfDoc.numPages}`;
-			}
-
-			document.addEventListener('click', async (e) => {
-				const pdf = e.target.closest('.pdf-link');
-				if (pdf) {
-					const name = pdf.dataset.pdf;
-					const page = parseInt(pdf.dataset.page || '1', 10);
-					await openPdf(name, page);
-					return;
-				}
-				const note = e.target.closest('.note-link');
-				if (note) {
-					renderNote(note.dataset.note);
+			// 事件委托：正文区域内所有 .pdf-link / .note-link
+			content.addEventListener('click', (e) => {
+				const link = e.target.closest('a.pdf-link, a.note-link');
+				if (!link) return;
+				e.preventDefault();
+				if (link.classList.contains('pdf-link')) {
+					const file = link.dataset.pdf;
+					const page = link.dataset.page || '1';
+					if (file) openPdf(file, page);
+				} else if (link.classList.contains('note-link')) {
+					renderNote(link.dataset.note);
 				}
 			});
 
-			document.getElementById('pdf-close').addEventListener('click', () => panel.classList.remove('open'));
+			document.getElementById('pdf-close').addEventListener('click', () => layout.classList.remove('has-pdf'));
 			document.getElementById('pdf-prev').addEventListener('click', () => {
-				if (pdfDoc && curPage > 1) renderPdfPage(--curPage);
+				if (currentPdf && currentPage > 1) openPdf(currentPdf, currentPage - 1);
 			});
 			document.getElementById('pdf-next').addEventListener('click', () => {
-				if (pdfDoc && curPage < pdfDoc.numPages) renderPdfPage(++curPage);
+				if (currentPdf) openPdf(currentPdf, currentPage + 1);
 			});
 
 			buildTabs();
+			renderHighlights();
 		</script>
 	</body>
 </html>
