@@ -100,6 +100,7 @@ for (const [key, relPath] of Object.entries(manifest.notes)) {
 }
 const pdfsManifest = manifest.pdfs;
 const notesKeys = Object.keys(notesHtml);
+const base = import.meta.env.BASE_URL;
 ---
 
 <!doctype html>
@@ -119,7 +120,7 @@ const notesKeys = Object.keys(notesHtml);
 				--pdf-badge: #0f62fe;
 				--pdf-badge-bg: #edf5ff;
 			}
-			* {
+			*, *::before, *::after {
 				box-sizing: border-box;
 			}
 			body {
@@ -360,6 +361,14 @@ const notesKeys = Object.keys(notesHtml);
 				border: none;
 				flex: 1;
 			}
+			.pdf-fallback {
+				padding: 1em;
+				text-align: center;
+			}
+			.pdf-fallback a {
+				color: #bdc1c6;
+				font-size: 0.9em;
+			}
 			.pdf-loading {
 				color: #cfd3da;
 				padding: 2em;
@@ -411,13 +420,12 @@ const notesKeys = Object.keys(notesHtml);
 		</footer>
 		<PasswordGate />
 
-		<script define:vars={{ notesHtml, notesKeys, noteName }}>
-			const BASE = import.meta.env.BASE_URL;
+		<script define:vars={{ notesHtml, notesKeys, noteName, base }}>
+			const BASE = base || '/LPG/';
 
 			const layout = document.getElementById('layout');
 			const content = document.getElementById('content');
 			const tabs = document.getElementById('note-tabs');
-			const panel = document.getElementById('pdf-panel');
 			const viewer = document.getElementById('pdf-viewer');
 			const pageInd = document.getElementById('pdf-page-ind');
 			const pdfNameEl = document.getElementById('pdf-name');
@@ -425,13 +433,13 @@ const notesKeys = Object.keys(notesHtml);
 			let currentPdf = '';
 			let currentPage = 1;
 
-			// Obsidian 原生 ==高亮== 语法（服务端已渲染，这里兜底）
 			function renderHighlights() {
 				if (!content) return;
 				content.innerHTML = content.innerHTML.replace(/==([^=\n]+)==/g, '<mark>$1</mark>');
 			}
 
 			function buildTabs() {
+				if (!tabs || !Array.isArray(notesKeys)) return;
 				tabs.innerHTML = '';
 				for (const key of notesKeys) {
 					const btn = document.createElement('button');
@@ -441,13 +449,14 @@ const notesKeys = Object.keys(notesHtml);
 					tabs.appendChild(btn);
 				}
 				const active = [...tabs.children].find(
-					(b) => b.textContent === noteName.replace('夜鹭しくお願いいたします', '主笔记'),
+					(b) => b.textContent === (noteName || '').replace('夜鹭しくお願いいたします', '主笔记'),
 				);
 				if (active) active.classList.add('active');
 			}
 
 			function renderNote(key) {
-				content.innerHTML = notesHtml[key] || '<p>笔记不存在</p>';
+				if (!content) return;
+				content.innerHTML = (notesHtml && notesHtml[key]) || '<p>笔记不存在</p>';
 				renderHighlights();
 				content.scrollTop = 0;
 				document.querySelectorAll('.note-tab').forEach((b) => b.classList.remove('active'));
@@ -460,16 +469,23 @@ const notesKeys = Object.keys(notesHtml);
 			function openPdf(filename, page = 1) {
 				currentPdf = filename;
 				currentPage = Math.max(1, Number(page) || 1);
-				const src = `${BASE}pdf/${encodeURIComponent(filename)}#page=${currentPage}`;
-				layout.classList.add('has-pdf');
+				const normalizedBase = BASE.endsWith('/') ? BASE : BASE + '/';
+				const encoded = encodeURIComponent(filename);
+				const src = normalizedBase + 'pdf/' + encoded + '#page=' + currentPage;
+				layout && layout.classList.add('has-pdf');
 				if (pdfNameEl) pdfNameEl.textContent = filename;
-				if (pageInd) pageInd.textContent = `P.${currentPage}`;
-				viewer.innerHTML = `<iframe src="${src}" title="${filename.replace(/"/g, '')}"></iframe>`;
+				if (pageInd) pageInd.textContent = 'P.' + currentPage;
+				if (viewer) {
+					const safeTitle = filename.replace(/"/g, '');
+					viewer.innerHTML =
+						'<iframe src="' + src + '" title="' + safeTitle + '" loading="eager"></iframe>' +
+						'<div class="pdf-fallback"><a href="' + src + '" target="_blank" rel="noopener">PDF 无法在此预览，点此在新标签页打开</a></div>';
+				}
 			}
 
-			// 事件委托：正文区域内所有 .pdf-link / .note-link
-			content.addEventListener('click', (e) => {
-				const link = e.target.closest('a.pdf-link, a.note-link');
+			content && content.addEventListener('click', (e) => {
+				const target = e.target instanceof Element ? e.target : null;
+				const link = target && target.closest('a.pdf-link, a.note-link');
 				if (!link) return;
 				e.preventDefault();
 				if (link.classList.contains('pdf-link')) {
@@ -481,11 +497,11 @@ const notesKeys = Object.keys(notesHtml);
 				}
 			});
 
-			document.getElementById('pdf-close').addEventListener('click', () => layout.classList.remove('has-pdf'));
-			document.getElementById('pdf-prev').addEventListener('click', () => {
+			document.getElementById('pdf-close') && document.getElementById('pdf-close').addEventListener('click', () => layout && layout.classList.remove('has-pdf'));
+			document.getElementById('pdf-prev') && document.getElementById('pdf-prev').addEventListener('click', () => {
 				if (currentPdf && currentPage > 1) openPdf(currentPdf, currentPage - 1);
 			});
-			document.getElementById('pdf-next').addEventListener('click', () => {
+			document.getElementById('pdf-next') && document.getElementById('pdf-next').addEventListener('click', () => {
 				if (currentPdf) openPdf(currentPdf, currentPage + 1);
 			});
 
